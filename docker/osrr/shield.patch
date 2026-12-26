@@ -1,0 +1,47 @@
+diff --git a/mbd/robots/acc_tt2d.py b/mbd/robots/acc_tt2d.py
+index 034fdf5..a513cde 100644
+--- a/mbd/robots/acc_tt2d.py
++++ b/mbd/robots/acc_tt2d.py
+@@ -32,10 +32,10 @@ class AccTractorTrailer2d(TractorTrailer2d):
+         super().__init__(**kwargs)
+         
+         # Pre-compute constants for JIT optimization
+-        # Use larger time step for predictive rollout to reduce computation
+-        self._rollout_dt = 1.0  # seconds - larger dt for rollout; it is for prediction only
+-        self._v_threshold = 0.01  # velocity threshold for rollout decision
+-        self._max_rollout_steps = int(2.0 * (self.v_max-0.0) / (self.a_max * self._rollout_dt))
++        # Same time step as the executed braking, so that no contact is missed
++        self._rollout_dt = self.dt
++        self._v_threshold = 1e-6  # velocity threshold for rollout decision
++        self._max_rollout_steps = int(np.ceil(self.v_max / (self.a_max * self._rollout_dt)))
+         
+         # Override initial state to include v and delta (initialized to zero)
+         if hasattr(self, 'x0'):
+@@ -109,8 +109,8 @@ class AccTractorTrailer2d(TractorTrailer2d):
+             (self.lh / self.l1) * jnp.cos(theta1 - theta2) * jnp.tan(delta)
+         )
+         
+-        # Velocity dynamics
+-        v_dot = a
++        # Velocity dynamics (the speed in the state stays within v_max)
++        v_dot = jnp.clip(a, (-self.v_max - v) / self.dt, (self.v_max - v) / self.dt)
+         delta_dot = omega
+         
+         return jnp.array([px_dot, py_dot, theta1_dot, theta2_dot, v_dot, delta_dot])
+@@ -254,7 +254,7 @@ class AccTractorTrailer2d(TractorTrailer2d):
+         
+         # Step 4: Return q_new if safe, otherwise apply backup control for this step
+         # Backup control aims to decelerate towards zero velocity and zero steering rate
+-        decel_sign = jnp.where(v_cur > self._v_threshold, -1.0, jnp.where(v_new < -self._v_threshold, 1.0, 0.0))
++        decel_sign = jnp.where(v_cur > self._v_threshold, -1.0, jnp.where(v_cur < -self._v_threshold, 1.0, 0.0))
+         a_backup = jnp.clip(jnp.abs(v_cur/self.dt), 0, self.a_max)
+         u_backup_scaled = jnp.array([decel_sign * a_backup, 0.0])
+         q_backup = euler(self.tractor_trailer_dynamics, q, u_backup_scaled, self.dt)
+@@ -281,6 +281,7 @@ class AccTractorTrailer2d(TractorTrailer2d):
+         
+         # Continue rollout if not stopped
+         should_continue = jnp.abs(v_curr) > self._v_threshold
++        u_stop = jnp.array([-jnp.sign(v_curr) * jnp.minimum(jnp.abs(v_curr / self.dt), self.a_max), 0.0])
+         q_next = jnp.where(should_continue, euler(self.tractor_trailer_dynamics, q_curr, u_stop, self._rollout_dt), q_curr)
+         
+         # Check safety at this step
