@@ -1,0 +1,33 @@
+# Headless demo and Table I runs for Safe MPD, on top of the authors' own image.
+#
+# Build (from the repository root; the first image is the unchanged upstream Dockerfile):
+#   docker build -t osrr/cps-atlas__safe-mpd:upstream .
+#   docker build -t osrr/cps-atlas__safe-mpd:demo -f docker/osrr/Dockerfile.demo .
+#
+# Short demo (5 parking trials with the shield, 5 with the naive penalty), GPU or CPU:
+#   docker run --rm --gpus all osrr/cps-atlas__safe-mpd:demo
+#   docker run --rm -e NVIDIA_VISIBLE_DEVICES=void -e JAX_PLATFORMS=cpu osrr/cps-atlas__safe-mpd:demo
+#
+# Table I of the paper without the projection column (9 cells of 100 trials, GPU):
+#   docker run --rm --gpus all osrr/cps-atlas__safe-mpd:demo docker/osrr/run_demo.sh full
+#
+# Remarks on the shield of the acceleration-controlled tractor-trailer, as released and
+# with shield.patch (a patched copy in /opt/patched; /workspace is not changed):
+#   docker run --rm -e JAX_PLATFORMS=cpu osrr/cps-atlas__safe-mpd:demo docker/osrr/run_demo.sh shield
+#   docker run --rm --gpus all osrr/cps-atlas__safe-mpd:demo docker/osrr/run_demo.sh plans
+#
+# Add -v <folder>:/out -e OUT_DIR=/out to keep the trajectories.
+ARG BASE=osrr/cps-atlas__safe-mpd:upstream
+FROM ${BASE}
+
+COPY tests/ /workspace/tests/
+COPY docker/osrr/ /workspace/docker/osrr/
+
+RUN mkdir /opt/patched \
+    && cp -r mbd tests /opt/patched/ \
+    && patch -d /opt/patched -p1 < docker/osrr/shield.patch \
+    && useradd --create-home demo
+ENV MPLBACKEND=Agg \
+    XLA_PYTHON_CLIENT_PREALLOCATE=false
+USER demo
+CMD ["docker/osrr/run_demo.sh"]
