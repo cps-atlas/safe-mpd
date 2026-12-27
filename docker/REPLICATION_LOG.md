@@ -185,7 +185,9 @@ This branch adds two things to the tested files: `shield.patch` (in place of `fi
 released code in `/workspace` and a patched copy in `/opt/patched`. Upstream files are not changed. We used `--cpus=2 --memory=24g`.
 
 **Short demo on the GPU**, complete, from the image of this branch: the 5 shielded plans succeed
-(2.2 to 2.4 s each), and 4 of the 5 plans with the naive penalty jackknife. `RESULT: PASS`. This closes the first point of the limitations above.
+(2.2 to 2.4 s each), and 4 of the 5 plans with the naive penalty jackknife. `RESULT: PASS`. This closes the first point of the limitations above. The
+last test used an image from a fresh clone of this branch, on top of the upstream image built before: the demo passed again, and
+`run_demo.sh plans` gave the four collisions with the released code and none with the patch.
 
 **The shield alone** (`run_demo.sh shield`, CPU). Random control sequences go through the authors' step function with the shield on: 400
 for each of the 100 starts, 50 steps. The sequences are our own choice and much wilder than a plan. The flags are the authors' own.
